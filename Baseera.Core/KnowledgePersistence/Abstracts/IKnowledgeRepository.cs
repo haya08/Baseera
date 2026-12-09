@@ -1,19 +1,18 @@
 ﻿using Baseera.Domain.Entities;
 
-namespace Baseera.Core.KnowledgePersistence.Abstracts
+namespace Baseera.Core.KnowledgePersistence.Abstracts;
+
+public interface IKnowledgeRepository
 {
-    public interface IKnowledgeRepository
-    {
-        Task AddEntityAsync(
-            BaseEntity entity,
-            CancellationToken cancellationToken = default);
+    Task AddEntityAsync(
+        BaseEntity entity,
+        CancellationToken cancellationToken = default);
 
-        Task AddAliasAsync(
-            Alias alias,
-            CancellationToken cancellationToken = default);
+    Task AddAliasAsync(
+        Alias alias,
+        CancellationToken cancellationToken = default);
 
-        Task AddRelationshipAsync(
-            KnowledgeRelationship relationship,
-            CancellationToken cancellationToken = default);
-    }
+    Task AddRelationshipAsync(
+        KnowledgeRelationship relationship,
+        CancellationToken cancellationToken = default);
 }

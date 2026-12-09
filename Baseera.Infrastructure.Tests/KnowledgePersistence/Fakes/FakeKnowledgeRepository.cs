@@ -1,40 +1,37 @@
-﻿using Baseera.Core.KnowledgePersistence.Abstracts;
-using Baseera.Domain.Entities;
+﻿namespace Baseera.Infrastructure.Tests.KnowledgePersistence.Fakes;
 
-namespace Baseera.Infrastructure.Tests.KnowledgePersistence.Fakes;
+//internal sealed class FakeKnowledgeRepository : IKnowledgeRepository
+//{
+//    public List<BaseEntity> AddedEntities { get; } = [];
 
-internal sealed class FakeKnowledgeRepository : IKnowledgeRepository
-{
-    public List<BaseEntity> AddedEntities { get; } = [];
+//    public List<Alias> AddedAliases { get; } = [];
 
-    public List<Alias> AddedAliases { get; } = [];
+//    public List<KnowledgeRelationship> AddedRelationships { get; } = [];
 
-    public List<KnowledgeRelationship> AddedRelationships { get; } = [];
+//    public Task AddEntityAsync(
+//        BaseEntity entity,
+//        CancellationToken cancellationToken = default)
+//    {
+//        AddedEntities.Add(entity);
 
-    public Task AddEntityAsync(
-        BaseEntity entity,
-        CancellationToken cancellationToken = default)
-    {
-        AddedEntities.Add(entity);
+//        return Task.CompletedTask;
+//    }
 
-        return Task.CompletedTask;
-    }
+//    public Task AddAliasAsync(
+//        Alias alias,
+//        CancellationToken cancellationToken = default)
+//    {
+//        AddedAliases.Add(alias);
 
-    public Task AddAliasAsync(
-        Alias alias,
-        CancellationToken cancellationToken = default)
-    {
-        AddedAliases.Add(alias);
+//        return Task.CompletedTask;
+//    }
 
-        return Task.CompletedTask;
-    }
+//    public Task AddRelationshipAsync(
+//        KnowledgeRelationship relationship,
+//        CancellationToken cancellationToken = default)
+//    {
+//        AddedRelationships.Add(relationship);
 
-    public Task AddRelationshipAsync(
-        KnowledgeRelationship relationship,
-        CancellationToken cancellationToken = default)
-    {
-        AddedRelationships.Add(relationship);
-
-        return Task.CompletedTask;
-    }
-}
+//        return Task.CompletedTask;
+//    }
+//}
