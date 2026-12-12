@@ -1,221 +1,372 @@
-﻿namespace Baseera.Service.Tests.BrandMonitoringTests;
+﻿using Baseera.Core.MonitoringQueries.Abstracts;
+using Baseera.Domain.Entities;
+using Baseera.Domain.Enums;
+using Baseera.Service.MonitoringQueries;
+using Moq;
 
-//public class MonitoringQueryServiceTests
-//{
-//    private readonly Mock<IBrandMonitoringContextProvider> _contextProviderMock;
-//    private readonly Mock<IMonitoringQueryGenerator> _queryGeneratorMock;
-//    private readonly Mock<IMonitoringQueryRepository> _queryRepositoryMock;
+namespace Baseera.Service.Tests.BrandMonitoringTests;
 
-//    private readonly MonitoringQueryService _sut;
+public class MonitoringQueryServiceTests
+{
+    private readonly Mock<IMonitoringQueryGenerator> _queryGeneratorMock;
+    private readonly Mock<IMonitoringQueryRepository> _queryRepositoryMock;
 
-//    public MonitoringQueryServiceTests()
-//    {
-//        _contextProviderMock = new Mock<IBrandMonitoringContextProvider>();
-//        _queryGeneratorMock = new Mock<IMonitoringQueryGenerator>();
-//        _queryRepositoryMock = new Mock<IMonitoringQueryRepository>();
+    private readonly MonitoringQueryService _sut;
 
-//        _sut = new MonitoringQueryService(
-//            _contextProviderMock.Object,
-//            _queryGeneratorMock.Object,
-//            _queryRepositoryMock.Object);
-//    }
+    public MonitoringQueryServiceTests()
+    {
+        _queryGeneratorMock = new Mock<IMonitoringQueryGenerator>();
+        _queryRepositoryMock = new Mock<IMonitoringQueryRepository>();
 
-//    [Fact]
-//    public async Task GenerateAndSaveAsync_WithValidBrand_GeneratesAndSavesQueries()
-//    {
-//        // Arrange
-//        var brandId = Guid.NewGuid();
+        _sut = new MonitoringQueryService(
+            _queryGeneratorMock.Object,
+            _queryRepositoryMock.Object);
+    }
 
-//        var context = new BrandMonitoringContext
-//        {
-//            BrandId = brandId,
-//            BrandName = "PixelBox"
-//        };
+    [Fact]
+    public async Task GetExecutionRequestsAsync_ReturnsMappedExecutionRequests()
+    {
+        // Arrange
+        var brandId = Guid.NewGuid();
 
-//        IReadOnlyList<MonitoringQuery> generatedQueries =
-//        [
-//            new MonitoringQuery
-//            {
-//                Id = Guid.NewGuid(),
-//                BrandId = brandId,
-//                QueryText = "PixelBox",
-//                QueryType = MonitoringQueryType.DirectBrandMention,
-//                Status = MonitoringQueryStatus.Active
-//            },
-//            new MonitoringQuery
-//            {
-//                Id = Guid.NewGuid(),
-//                BrandId = brandId,
-//                QueryText = "\"PixelBox\" \"CGI Production\"",
-//                QueryType = MonitoringQueryType.BrandContext,
-//                Status = MonitoringQueryStatus.Active
-//            }
-//        ];
+        var queries = new List<MonitoringQuery>
+        {
+            new()
+            {
+                Id = Guid.NewGuid(),
+                BrandId = brandId,
+                QueryText = "PixelBox",
+                QueryType = MonitoringQueryType.DirectBrandMention,
+                Status = MonitoringQueryStatus.Active,
+                SourceEntityIds = [Guid.NewGuid(), Guid.NewGuid()],
+                CreatedAt = DateTime.UtcNow
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                BrandId = brandId,
+                QueryText = "\"PixelBox\" \"CGI Production\"",
+                QueryType = MonitoringQueryType.BrandContext,
+                Status = MonitoringQueryStatus.Paused,
+                SourceEntityIds = [Guid.NewGuid()],
+                CreatedAt = DateTime.UtcNow
+            }
+        };
 
-//        _contextProviderMock
-//            .Setup(x => x.GetAsync(brandId, It.IsAny<CancellationToken>()))
-//            .ReturnsAsync(context);
+        _queryRepositoryMock
+            .Setup(x => x.GetByBrandIdAsync(
+                brandId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(queries);
 
-//        _queryGeneratorMock
-//            .Setup(x => x.Generate(context))
-//            .Returns(generatedQueries);
+        // Act
+        var result = await _sut.GetExecutionRequestsAsync(brandId);
 
-//        _queryRepositoryMock
-//            .Setup(x => x.AddRangeAsync(
-//                generatedQueries,
-//                It.IsAny<CancellationToken>()))
-//            .Returns(Task.CompletedTask);
+        // Assert
+        Assert.Equal(2, result.Count);
 
-//        // Act
-//        var result = await _sut.GenerateAndSaveAsync(brandId);
+        var first = result[0];
 
-//        // Assert
-//        Assert.Equal(generatedQueries.Count, result.Count);
-//        Assert.Equal(generatedQueries, result);
+        Assert.Equal(queries[0].Id, first.QueryId);
+        Assert.Equal(queries[0].BrandId, first.BrandId);
+        Assert.Equal(queries[0].QueryText, first.QueryText);
+        Assert.Equal(queries[0].QueryType, first.QueryType);
+        Assert.Equal(queries[0].Status, first.Status);
+        Assert.Equal(queries[0].SourceEntityIds, first.SourceEntityIds);
+        Assert.Equal(queries[0].CreatedAt, first.CreatedAt);
 
-//        _contextProviderMock.Verify(
-//            x => x.GetAsync(brandId, It.IsAny<CancellationToken>()),
-//            Times.Once);
+        var second = result[1];
 
-//        _queryGeneratorMock.Verify(
-//            x => x.Generate(context),
-//            Times.Once);
+        Assert.Equal(queries[1].Id, second.QueryId);
+        Assert.Equal(queries[1].QueryText, second.QueryText);
+        Assert.Equal(queries[1].QueryType, second.QueryType);
+        Assert.Equal(queries[1].Status, second.Status);
+        Assert.Equal(queries[1].SourceEntityIds, second.SourceEntityIds);
+    }
 
-//        _queryRepositoryMock.Verify(
-//            x => x.AddRangeAsync(
-//                generatedQueries,
-//                It.IsAny<CancellationToken>()),
-//            Times.Once);
-//    }
+    [Fact]
+    public async Task GetExecutionRequestsAsync_ReturnsEmptyList_WhenNoQueriesExist()
+    {
+        // Arrange
+        var brandId = Guid.NewGuid();
+
+        _queryRepositoryMock
+            .Setup(x => x.GetByBrandIdAsync(
+                brandId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<MonitoringQuery>());
+
+        // Act
+        var result = await _sut.GetExecutionRequestsAsync(brandId);
+
+        // Assert
+        Assert.Empty(result);
+
+        _queryRepositoryMock.Verify(
+            x => x.GetByBrandIdAsync(
+                brandId,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task GetExecutionRequestsAsync_WithEmptyBrandId_ThrowsArgumentException()
+    {
+        // Act & Assert
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => _sut.GetExecutionRequestsAsync(Guid.Empty));
+
+        _queryRepositoryMock.Verify(
+            x => x.GetByBrandIdAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task GetExecutionRequestsAsync_PassesCancellationTokenToRepository()
+    {
+        // Arrange
+        var brandId = Guid.NewGuid();
+
+        using var cts = new CancellationTokenSource();
+
+        _queryRepositoryMock
+            .Setup(x => x.GetByBrandIdAsync(
+                brandId,
+                cts.Token))
+            .ReturnsAsync(new List<MonitoringQuery>());
+
+        // Act
+        await _sut.GetExecutionRequestsAsync(brandId, cts.Token);
+
+        // Assert
+        _queryRepositoryMock.Verify(
+            x => x.GetByBrandIdAsync(
+                brandId,
+                cts.Token),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task GetExecutionRequestsAsync_WhenCancelled_ThrowsOperationCanceledException()
+    {
+        // Arrange
+        var brandId = Guid.NewGuid();
+
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        _queryRepositoryMock
+            .Setup(x => x.GetByBrandIdAsync(
+                brandId,
+                cts.Token))
+            .Returns(Task.FromCanceled<IReadOnlyList<MonitoringQuery>>(
+                cts.Token));
+
+        // Act & Assert
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => _sut.GetExecutionRequestsAsync(brandId, cts.Token));
+    }
 
 
-//    [Fact]
-//    public async Task GenerateAndSaveAsync_WhenNoQueriesGenerated_DoesNotSave()
-//    {
-//        // Arrange
-//        var brandId = Guid.NewGuid();
 
-//        var context = new BrandMonitoringContext
-//        {
-//            BrandId = brandId,
-//            BrandName = "PixelBox"
-//        };
+    //[Fact]
+    //public async Task GenerateAndSaveAsync_WithValidBrand_GeneratesAndSavesQueries()
+    //{
+    //    // Arrange
+    //    var brandId = Guid.NewGuid();
 
-//        IReadOnlyList<MonitoringQuery> emptyQueries =
-//            Array.Empty<MonitoringQuery>();
+    //    var context = new BrandMonitoringContext
+    //    {
+    //        BrandId = brandId,
+    //        BrandName = "PixelBox"
+    //    };
 
-//        _contextProviderMock
-//            .Setup(x => x.GetAsync(brandId, It.IsAny<CancellationToken>()))
-//            .ReturnsAsync(context);
+    //    IReadOnlyList<MonitoringQuery> generatedQueries =
+    //    [
+    //        new MonitoringQuery
+    //        {
+    //            Id = Guid.NewGuid(),
+    //            BrandId = brandId,
+    //            QueryText = "PixelBox",
+    //            QueryType = MonitoringQueryType.DirectBrandMention,
+    //            Status = MonitoringQueryStatus.Active
+    //        },
+    //        new MonitoringQuery
+    //        {
+    //            Id = Guid.NewGuid(),
+    //            BrandId = brandId,
+    //            QueryText = "\"PixelBox\" \"CGI Production\"",
+    //            QueryType = MonitoringQueryType.BrandContext,
+    //            Status = MonitoringQueryStatus.Active
+    //        }
+    //    ];
 
-//        _queryGeneratorMock
-//            .Setup(x => x.Generate(context))
-//            .Returns(emptyQueries);
+    //    _contextProviderMock
+    //        .Setup(x => x.GetAsync(brandId, It.IsAny<CancellationToken>()))
+    //        .ReturnsAsync(context);
 
-//        // Act
-//        var result = await _sut.GenerateAndSaveAsync(brandId);
+    //    _queryGeneratorMock
+    //        .Setup(x => x.Generate(context))
+    //        .Returns(generatedQueries);
 
-//        // Assert
-//        Assert.Empty(result);
+    //    _queryRepositoryMock
+    //        .Setup(x => x.AddRangeAsync(
+    //            generatedQueries,
+    //            It.IsAny<CancellationToken>()))
+    //        .Returns(Task.CompletedTask);
 
-//        _queryRepositoryMock.Verify(
-//            x => x.AddRangeAsync(
-//                It.IsAny<IReadOnlyCollection<MonitoringQuery>>(),
-//                It.IsAny<CancellationToken>()),
-//            Times.Never);
-//    }
+    //    // Act
+    //    var result = await _sut.GenerateAndSaveAsync(brandId);
 
-//    [Fact]
-//    public async Task GenerateAndSaveAsync_WhenBrandDoesNotExist_ThrowsInvalidOperationException()
-//    {
-//        // Arrange
-//        var brandId = Guid.NewGuid();
+    //    // Assert
+    //    Assert.Equal(generatedQueries.Count, result.Count);
+    //    Assert.Equal(generatedQueries, result);
 
-//        _contextProviderMock
-//            .Setup(x => x.GetAsync(brandId, It.IsAny<CancellationToken>()))
-//            .ReturnsAsync((BrandMonitoringContext?)null);
+    //    _contextProviderMock.Verify(
+    //        x => x.GetAsync(brandId, It.IsAny<CancellationToken>()),
+    //        Times.Once);
 
-//        // Act
-//        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-//            () => _sut.GenerateAndSaveAsync(brandId));
+    //    _queryGeneratorMock.Verify(
+    //        x => x.Generate(context),
+    //        Times.Once);
 
-//        // Assert
-//        Assert.Contains(brandId.ToString(), exception.Message);
+    //    _queryRepositoryMock.Verify(
+    //        x => x.AddRangeAsync(
+    //            generatedQueries,
+    //            It.IsAny<CancellationToken>()),
+    //        Times.Once);
+    //}
 
-//        _queryGeneratorMock.Verify(
-//            x => x.Generate(It.IsAny<BrandMonitoringContext>()),
-//            Times.Never);
 
-//        _queryRepositoryMock.Verify(
-//            x => x.AddRangeAsync(
-//                It.IsAny<IReadOnlyCollection<MonitoringQuery>>(),
-//                It.IsAny<CancellationToken>()),
-//            Times.Never);
-//    }
+    //[Fact]
+    //public async Task GenerateAndSaveAsync_WhenNoQueriesGenerated_DoesNotSave()
+    //{
+    //    // Arrange
+    //    var brandId = Guid.NewGuid();
 
-//    [Fact]
-//    public async Task GenerateAndSaveAsync_WithEmptyBrandId_ThrowsArgumentException()
-//    {
-//        // Arrange
-//        var brandId = Guid.Empty;
+    //    var context = new BrandMonitoringContext
+    //    {
+    //        BrandId = brandId,
+    //        BrandName = "PixelBox"
+    //    };
 
-//        // Act
-//        await Assert.ThrowsAsync<ArgumentException>(
-//            () => _sut.GenerateAndSaveAsync(brandId));
+    //    IReadOnlyList<MonitoringQuery> emptyQueries =
+    //        Array.Empty<MonitoringQuery>();
 
-//        // Assert
-//        _contextProviderMock.Verify(
-//            x => x.GetAsync(
-//                It.IsAny<Guid>(),
-//                It.IsAny<CancellationToken>()),
-//            Times.Never);
+    //    _contextProviderMock
+    //        .Setup(x => x.GetAsync(brandId, It.IsAny<CancellationToken>()))
+    //        .ReturnsAsync(context);
 
-//        _queryGeneratorMock.Verify(
-//            x => x.Generate(It.IsAny<BrandMonitoringContext>()),
-//            Times.Never);
+    //    _queryGeneratorMock
+    //        .Setup(x => x.Generate(context))
+    //        .Returns(emptyQueries);
 
-//        _queryRepositoryMock.Verify(
-//            x => x.AddRangeAsync(
-//                It.IsAny<IReadOnlyCollection<MonitoringQuery>>(),
-//                It.IsAny<CancellationToken>()),
-//            Times.Never);
-//    }
+    //    // Act
+    //    var result = await _sut.GenerateAndSaveAsync(brandId);
 
-//    [Fact]
-//    public async Task GenerateAndSaveAsync_WhenCancellationRequested_ThrowsOperationCanceledException()
-//    {
-//        // Arrange
-//        var brandId = Guid.NewGuid();
-//        using var cancellationTokenSource = new CancellationTokenSource();
+    //    // Assert
+    //    Assert.Empty(result);
 
-//        var context = new BrandMonitoringContext
-//        {
-//            BrandId = brandId,
-//            BrandName = "PixelBox"
-//        };
+    //    _queryRepositoryMock.Verify(
+    //        x => x.AddRangeAsync(
+    //            It.IsAny<IReadOnlyCollection<MonitoringQuery>>(),
+    //            It.IsAny<CancellationToken>()),
+    //        Times.Never);
+    //}
 
-//        _contextProviderMock
-//            .Setup(x => x.GetAsync(brandId, It.IsAny<CancellationToken>()))
-//            .ReturnsAsync(context);
+    //[Fact]
+    //public async Task GenerateAndSaveAsync_WhenBrandDoesNotExist_ThrowsInvalidOperationException()
+    //{
+    //    // Arrange
+    //    var brandId = Guid.NewGuid();
 
-//        cancellationTokenSource.Cancel();
+    //    _contextProviderMock
+    //        .Setup(x => x.GetAsync(brandId, It.IsAny<CancellationToken>()))
+    //        .ReturnsAsync((BrandMonitoringContext?)null);
 
-//        // Act
-//        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-//            () => _sut.GenerateAndSaveAsync(
-//                brandId,
-//                cancellationTokenSource.Token));
+    //    // Act
+    //    var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+    //        () => _sut.GenerateAndSaveAsync(brandId));
 
-//        // Assert
-//        _queryGeneratorMock.Verify(
-//            x => x.Generate(It.IsAny<BrandMonitoringContext>()),
-//            Times.Never);
+    //    // Assert
+    //    Assert.Contains(brandId.ToString(), exception.Message);
 
-//        _queryRepositoryMock.Verify(
-//            x => x.AddRangeAsync(
-//                It.IsAny<IReadOnlyCollection<MonitoringQuery>>(),
-//                It.IsAny<CancellationToken>()),
-//            Times.Never);
-//    }
+    //    _queryGeneratorMock.Verify(
+    //        x => x.Generate(It.IsAny<BrandMonitoringContext>()),
+    //        Times.Never);
 
-////}
+    //    _queryRepositoryMock.Verify(
+    //        x => x.AddRangeAsync(
+    //            It.IsAny<IReadOnlyCollection<MonitoringQuery>>(),
+    //            It.IsAny<CancellationToken>()),
+    //        Times.Never);
+    //}
+
+    //[Fact]
+    //public async Task GenerateAndSaveAsync_WithEmptyBrandId_ThrowsArgumentException()
+    //{
+    //    // Arrange
+    //    var brandId = Guid.Empty;
+
+    //    // Act
+    //    await Assert.ThrowsAsync<ArgumentException>(
+    //        () => _sut.GenerateAndSaveAsync(brandId));
+
+    //    // Assert
+    //    _contextProviderMock.Verify(
+    //        x => x.GetAsync(
+    //            It.IsAny<Guid>(),
+    //            It.IsAny<CancellationToken>()),
+    //        Times.Never);
+
+    //    _queryGeneratorMock.Verify(
+    //        x => x.Generate(It.IsAny<BrandMonitoringContext>()),
+    //        Times.Never);
+
+    //    _queryRepositoryMock.Verify(
+    //        x => x.AddRangeAsync(
+    //            It.IsAny<IReadOnlyCollection<MonitoringQuery>>(),
+    //            It.IsAny<CancellationToken>()),
+    //        Times.Never);
+    //}
+
+    //[Fact]
+    //public async Task GenerateAndSaveAsync_WhenCancellationRequested_ThrowsOperationCanceledException()
+    //{
+    //    // Arrange
+    //    var brandId = Guid.NewGuid();
+    //    using var cancellationTokenSource = new CancellationTokenSource();
+
+    //    var context = new BrandMonitoringContext
+    //    {
+    //        BrandId = brandId,
+    //        BrandName = "PixelBox"
+    //    };
+
+    //    _contextProviderMock
+    //        .Setup(x => x.GetAsync(brandId, It.IsAny<CancellationToken>()))
+    //        .ReturnsAsync(context);
+
+    //    cancellationTokenSource.Cancel();
+
+    //    // Act
+    //    await Assert.ThrowsAnyAsync<OperationCanceledException>(
+    //        () => _sut.GenerateAndSaveAsync(
+    //            brandId,
+    //            cancellationTokenSource.Token));
+
+    //    // Assert
+    //    _queryGeneratorMock.Verify(
+    //        x => x.Generate(It.IsAny<BrandMonitoringContext>()),
+    //        Times.Never);
+
+    //    _queryRepositoryMock.Verify(
+    //        x => x.AddRangeAsync(
+    //            It.IsAny<IReadOnlyCollection<MonitoringQuery>>(),
+    //            It.IsAny<CancellationToken>()),
+    //        Times.Never);
+    //}
+
+}

@@ -201,6 +201,85 @@ public sealed class Neo4jMonitoringQueryRepository
         });
     }
 
+    public async Task<IReadOnlyList<MonitoringQuery>> GetByBrandIdAsync(
+        Guid brandId,
+        CancellationToken cancellationToken = default)
+    {
+        if (brandId == Guid.Empty)
+            throw new ArgumentException(
+                "Brand ID cannot be empty.",
+                nameof(brandId));
+
+        const string query = """
+        MATCH (brand:Entity:Brand {id: $brandId})
+        OPTIONAL MATCH (brand)-[:HAS_MONITORING_QUERY]->(mq:MonitoringQuery)
+
+        WITH mq
+        WHERE mq IS NOT NULL
+
+        RETURN
+            mq.id AS Id,
+            mq.brandId AS BrandId,
+            mq.queryText AS QueryText,
+            mq.queryType AS QueryType,
+            mq.status AS Status,
+            mq.sourceEntityIds AS SourceEntityIds,
+            mq.createdAt AS CreatedAt
+
+        ORDER BY CreatedAt DESC
+        """;
+
+        await using var session = _driver.AsyncSession(
+            o => o.WithDatabase(_options.Database));
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return await session.ExecuteReadAsync(async tx =>
+        {
+            var cursor = await tx.RunAsync(
+                query,
+                new { brandId = brandId.ToString() });
+
+            var records = await cursor.ToListAsync();
+
+            var monitoringQueries = new List<MonitoringQuery>();
+
+            foreach (var record in records)
+            {
+                var sourceEntityIds =
+                    record["SourceEntityIds"].As<List<string>>();
+
+                monitoringQueries.Add(new MonitoringQuery
+                {
+                    Id = Guid.Parse(record["Id"].As<string>()),
+
+                    BrandId = Guid.Parse(
+                        record["BrandId"].As<string>()),
+
+                    QueryText = record["QueryText"].As<string>(),
+
+                    QueryType = Enum.Parse<MonitoringQueryType>(
+                        record["QueryType"].As<string>()),
+
+                    Status = Enum.Parse<MonitoringQueryStatus>(
+                        record["Status"].As<string>()),
+
+                    SourceEntityIds = sourceEntityIds
+                        .Select(Guid.Parse)
+                        .ToList(),
+
+                    CreatedAt = record["CreatedAt"]
+                        .As<ZonedDateTime>()
+                        .ToDateTimeOffset()
+                        .UtcDateTime
+                });
+            }
+
+            return (IReadOnlyList<MonitoringQuery>)monitoringQueries;
+        });
+    }
+
+
     private static string NormalizeQuery(string query)
     {
         return string.Join(

@@ -12,4 +12,8 @@ public interface IMonitoringQueryRepository
     Task AddRangeAsync(
         IReadOnlyCollection<MonitoringQuery> queries,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<MonitoringQuery>> GetByBrandIdAsync(
+        Guid brandId,
+        CancellationToken cancellationToken = default);
 }

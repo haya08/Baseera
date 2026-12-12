@@ -224,6 +224,152 @@ public class Neo4jMonitoringQueryRepositoryTests : IAsyncLifetime
         Assert.DoesNotContain(firstSourceId.ToString(), sourceIds);
     }
 
+
+    [Fact]
+    public async Task GetByBrandIdAsync_ReturnsQueriesForBrand()
+    {
+        // Arrange
+        var brandId = Guid.NewGuid();
+        await CreateBrandAsync(brandId);
+
+        var firstQuery = CreateMonitoringQuery(
+            brandId,
+            "PixelBox",
+            MonitoringQueryType.DirectBrandMention,
+            MonitoringQueryStatus.Active);
+
+        var secondQuery = CreateMonitoringQuery(
+            brandId,
+            "\"PixelBox\" \"CGI Production\"",
+            MonitoringQueryType.BrandContext,
+            MonitoringQueryStatus.Active);
+
+        await _repository.AddRangeAsync(
+            [firstQuery, secondQuery]);
+
+        // Act
+        var result = await _repository.GetByBrandIdAsync(brandId);
+
+        // Assert
+        Assert.Equal(2, result.Count);
+
+        Assert.Contains(result, q =>
+            q.Id == firstQuery.Id &&
+            q.QueryText == firstQuery.QueryText);
+
+        Assert.Contains(result, q =>
+            q.Id == secondQuery.Id &&
+            q.QueryText == secondQuery.QueryText);
+    }
+
+    [Fact]
+    public async Task GetByBrandIdAsync_ReturnsAllStatuses()
+    {
+        // Arrange
+        var brandId = Guid.NewGuid();
+        await CreateBrandAsync(brandId);
+
+        var queries = new[]
+        {
+        CreateMonitoringQuery(
+            brandId,
+            "PixelBox",
+            MonitoringQueryType.DirectBrandMention,
+            MonitoringQueryStatus.Active),
+
+        CreateMonitoringQuery(
+            brandId,
+            "Pixel Box",
+            MonitoringQueryType.DirectBrandMention,
+            MonitoringQueryStatus.Paused),
+
+        CreateMonitoringQuery(
+            brandId,
+            "\"PixelBox\" \"3D Animation\"",
+            MonitoringQueryType.BrandContext,
+            MonitoringQueryStatus.Inactive)
+    };
+
+        await _repository.AddRangeAsync(queries);
+
+        // Act
+        var result = await _repository.GetByBrandIdAsync(brandId);
+
+        // Assert
+        Assert.Equal(3, result.Count);
+
+        Assert.Contains(result, q =>
+            q.Status == MonitoringQueryStatus.Active);
+
+        Assert.Contains(result, q =>
+            q.Status == MonitoringQueryStatus.Paused);
+
+        Assert.Contains(result, q =>
+            q.Status == MonitoringQueryStatus.Inactive);
+    }
+
+    [Fact]
+    public async Task GetByBrandIdAsync_ReturnsEmpty_WhenNoQueriesExist()
+    {
+        // Arrange
+        var brandId = Guid.NewGuid();
+        await CreateBrandAsync(brandId);
+
+        // Act
+        var result = await _repository.GetByBrandIdAsync(brandId);
+
+        // Assert
+        Assert.Empty(result);
+    }
+
+    [Fact]
+    public async Task GetByBrandIdAsync_WithEmptyBrandId_ThrowsArgumentException()
+    {
+        // Arrange
+        var brandId = Guid.Empty;
+
+        // Act & Assert
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => _repository.GetByBrandIdAsync(brandId));
+    }
+
+    [Fact]
+    public async Task GetByBrandIdAsync_DoesNotReturnOtherBrandsQueries()
+    {
+        // Arrange
+        var firstBrandId = Guid.NewGuid();
+        var secondBrandId = Guid.NewGuid();
+
+        await CreateBrandAsync(firstBrandId);
+        await CreateBrandAsync(secondBrandId);
+
+        var firstQuery = CreateMonitoringQuery(
+            firstBrandId,
+            "PixelBox",
+            MonitoringQueryType.DirectBrandMention,
+            MonitoringQueryStatus.Active);
+
+        var secondQuery = CreateMonitoringQuery(
+            secondBrandId,
+            "AnotherBrand",
+            MonitoringQueryType.DirectBrandMention,
+            MonitoringQueryStatus.Active);
+
+        await _repository.AddRangeAsync(
+            [firstQuery, secondQuery]);
+
+        // Act
+        var result = await _repository.GetByBrandIdAsync(firstBrandId);
+
+        // Assert
+        var query = Assert.Single(result);
+
+        Assert.Equal(firstQuery.Id, query.Id);
+        Assert.Equal(firstBrandId, query.BrandId);
+        Assert.DoesNotContain(result, q => q.Id == secondQuery.Id);
+    }
+
+
     private async Task CreateBrandAsync(Guid brandId)
     {
         var id = brandId.ToString();
@@ -264,4 +410,24 @@ public class Neo4jMonitoringQueryRepositoryTests : IAsyncLifetime
             CreatedAt = DateTime.UtcNow
         };
     }
+
+
+    private static MonitoringQuery CreateMonitoringQuery(
+        Guid brandId,
+        string queryText,
+        MonitoringQueryType queryType,
+        MonitoringQueryStatus status)
+    {
+        return new MonitoringQuery
+        {
+            Id = Guid.NewGuid(),
+            BrandId = brandId,
+            QueryText = queryText,
+            QueryType = queryType,
+            Status = status,
+            SourceEntityIds = [brandId, Guid.NewGuid()],
+            CreatedAt = DateTime.UtcNow
+        };
+    }
+
 }

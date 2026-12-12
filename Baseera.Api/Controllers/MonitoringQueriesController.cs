@@ -27,5 +27,16 @@ public class MonitoringQueriesController : ControllerBase
 
         return Ok(queries);
     }
+
+    [HttpGet]
+    public async Task<IActionResult> GetByBrandId(
+        Guid brandId,
+        CancellationToken cancellationToken)
+    {
+        var queries = await _monitoringQueryService
+            .GetExecutionRequestsAsync(brandId, cancellationToken);
+
+        return Ok(queries);
+    }
 }
 
